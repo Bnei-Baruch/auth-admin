@@ -166,16 +166,20 @@ class LoginUsers extends Component {
         });
     }
 
-    selectUser = (id) => {
+    selectUser = (id, user) => {
+        console.log(user)
         const {search, input, users} = this.state;
         getAuthData(`${AUTH_API}/find?id=${id}`, (response) => {
             getAuthData(`${AUTH_API}/user/${id}`, (user_info) => {
-                getVhData(`pay/status/${response.email}`, (vh_status) => {
-                    console.log(vh_status)
-                    let user = {...response,...user_info,...vh_status}
-                    this.setState({selected_user: id, user_info: user});
-                    console.log(user)
-                });
+                let user = {...response,...user_info}
+                this.setState({selected_user: id, user_info: user});
+                console.log(user)
+                // getVhData(`profile/v1/profile/${id}/short`, (vh_status) => {
+                //     console.log(vh_status)
+                //     let user = {...response,...user_info,...vh_status}
+                //     this.setState({selected_user: id, user_info: user});
+                //     console.log(user)
+                // });
             });
         });
     }
@@ -217,7 +221,7 @@ class LoginUsers extends Component {
 
     render() {
         const {vh_true, vh_false, date, filter, page, all, total, users, selected_client ,selected_user,loading,search,input,user_info, counts} = this.state;
-        const {firstName,lastName,groups,roles,social,credentials,membership} = user_info;
+        const {firstName,lastName,groups,roles,social,credentials} = user_info;
 
         let v = (<Icon color='green' name='checkmark'/>);
         let x = (<Icon color='red' name='close'/>);
@@ -231,7 +235,7 @@ class LoginUsers extends Component {
         const crd = credentials?.length ? credentials[0].type : x
         const idp = social?.length ? social[0].identityProvider : x
         const grp = groups?.length ? groups[0].name : ""
-        const vhs = membership ? v : x;
+        const vhs = v;
 
         const buttons = Object.keys(CLIENTS).map(k => {
             let count = counts[k].count
@@ -302,6 +306,7 @@ class LoginUsers extends Component {
         return (
             <Container fluid>
                 <Menu size='large' secondary>
+                    {selected_client === "galaxy" &&
                     <Menu.Menu position='left'>
                         <Menu.Item>
                             <DatePicker
@@ -327,13 +332,14 @@ class LoginUsers extends Component {
                                 {/*<Button disabled={filter === "all"} onClick={() => this.handleClick("all")}>All</Button>*/}
                             </Button.Group>
                         </Menu.Item>
-                        <Menu.Item>
-                            {selected_client === "galaxy" && <Checkbox label={`Membership: ${vh_true}`} checked={true} />}
-                        </Menu.Item>
-                        <Menu.Item>
-                            {selected_client === "galaxy" && <Checkbox label={`Membership: ${vh_false}`} checked={false} />}
-                        </Menu.Item>
+                        {/*<Menu.Item>*/}
+                        {/*    {selected_client === "galaxy" && <Checkbox label={`Membership: ${vh_true}`} checked={true} />}*/}
+                        {/*</Menu.Item>*/}
+                        {/*<Menu.Item>*/}
+                        {/*    {selected_client === "galaxy" && <Checkbox label={`Membership: ${vh_false}`} checked={false} />}*/}
+                        {/*</Menu.Item>*/}
                     </Menu.Menu>
+                    }
                     <Menu.Menu position='right'>
                         <Menu.Item>
                             <Input type='text' placeholder='Search..' action value={input}

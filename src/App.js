@@ -45,8 +45,8 @@ class App extends Component {
     const panes = [
       { menuItem: { key: 'Home', icon: 'home', content: 'Home', disabled: false },
         render: () => <Tab.Pane attached={true} >{login}</Tab.Pane> },
-      { menuItem: { key: 'vh', icon: 'credit card outline', content: 'VH', disabled: !vh_admin },
-        render: () => <Tab.Pane attached={false} ><VhApp user={user} /></Tab.Pane> },
+      // { menuItem: { key: 'vh', icon: 'credit card outline', content: 'VH', disabled: !vh_admin },
+      //   render: () => <Tab.Pane attached={false} ><VhApp user={user} /></Tab.Pane> },
       { menuItem: { key: 'login', icon: 'chain', content: 'Login', disabled: !auth_admin },
         render: () => <Tab.Pane attached={false} ><LoginUsers user={user} /></Tab.Pane> },
       { menuItem: { key: 'find', icon: 'find', content: 'Find', disabled: !auth_admin },
@@ -55,10 +55,10 @@ class App extends Component {
         render: () => <Tab.Pane attached={false} ><SearchUsers user={user} /></Tab.Pane> },
       // { menuItem: { key: 'new', icon: 'user plus', content: 'New', disabled: !auth_admin },
       //   render: () => <Tab.Pane attached={false} ><NewUsers user={user} /></Tab.Pane> },
-      { menuItem: { key: 'pending', icon: 'tasks', content: 'Pending', disabled: !auth_admin },
-        render: () => <Tab.Pane attached={false} ><PendingUsers user={user} /></Tab.Pane> },
-      { menuItem: { key: 'verify', icon: 'users', content: 'Guests', disabled: !auth_admin },
-        render: () => <Tab.Pane attached={false} ><VerifyUsers user={user} /></Tab.Pane> },
+      // { menuItem: { key: 'pending', icon: 'tasks', content: 'Pending', disabled: !auth_admin },
+      //   render: () => <Tab.Pane attached={false} ><PendingUsers user={user} /></Tab.Pane> },
+      // { menuItem: { key: 'verify', icon: 'users', content: 'Guests', disabled: !auth_admin },
+      //   render: () => <Tab.Pane attached={false} ><VerifyUsers user={user} /></Tab.Pane> },
     ];
 
     const wf_panes = panes.filter(p => !p.menuItem.disabled);
