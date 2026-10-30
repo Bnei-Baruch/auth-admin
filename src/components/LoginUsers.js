@@ -36,6 +36,7 @@ class LoginUsers extends Component {
             this.setState({total: data.count});
         });
         getAuthData(`${LOGIN_API}/keycloak/logins`, (users) => {
+            console.log(users)
             this.setState({users, loading: false});
         });
         Object.keys(CLIENTS).map(k => {
@@ -173,13 +174,12 @@ class LoginUsers extends Component {
             getAuthData(`${AUTH_API}/user/${id}`, (user_info) => {
                 let user = {...response,...user_info}
                 this.setState({selected_user: id, user_info: user});
-                console.log(user)
-                // getVhData(`profile/v1/profile/${id}/short`, (vh_status) => {
-                //     console.log(vh_status)
-                //     let user = {...response,...user_info,...vh_status}
-                //     this.setState({selected_user: id, user_info: user});
-                //     console.log(user)
-                // });
+                getVhData(`profile/v1/profile/${id}/short`, (vh_status) => {
+                    console.log(vh_status)
+                    let user = {...response,...user_info,...vh_status}
+                    this.setState({selected_user: id, user_info: user});
+                    console.log(user)
+                });
             });
         });
     }
@@ -221,7 +221,7 @@ class LoginUsers extends Component {
 
     render() {
         const {vh_true, vh_false, date, filter, page, all, total, users, selected_client ,selected_user,loading,search,input,user_info, counts} = this.state;
-        const {firstName,lastName,groups,roles,social,credentials} = user_info;
+        const {firstName,lastName,groups,roles,social,credentials,active} = user_info;
 
         let v = (<Icon color='green' name='checkmark'/>);
         let x = (<Icon color='red' name='close'/>);
@@ -235,7 +235,7 @@ class LoginUsers extends Component {
         const crd = credentials?.length ? credentials[0].type : x
         const idp = social?.length ? social[0].identityProvider : x
         const grp = groups?.length ? groups[0].name : ""
-        const vhs = v;
+        const vhs = active ? v : x;
 
         const buttons = Object.keys(CLIENTS).map(k => {
             let count = counts[k].count
