@@ -1,129 +1,177 @@
 import React, { Component } from 'react';
-import {Container, Segment, Table, Icon, Menu, Input, Button, Select, Popup} from "semantic-ui-react";
-import {getAuthData} from "../shared/tools";
-import {AUTH_API} from "../shared/env";
+import {Container, Segment, Table, Icon, Menu, Input, Button, Select, Header, Grid, Message} from "semantic-ui-react";
+import {getAuthData, getVhData} from "../shared/tools";
+import {AUTH_API, LOGIN_API} from "../shared/env";
+
+const v = (<Icon color='green' name='checkmark'/>);
+const x = (<Icon color='red' name='close'/>);
+
+const formatTime = (t) => t ? new Date(t).toUTCString() : "-";
+
+const formatValue = (val) => {
+    if(val === true) return v;
+    if(val === false) return x;
+    if(val === null || val === undefined || val === "") return "-";
+    if(typeof val === "object") return JSON.stringify(val);
+    return String(val);
+};
 
 class FindUser extends Component {
 
     state = {
-        users: [],
-        selected_user: "",
         search: "email",
-        disabled: true,
-        loading: true,
         input: "",
-        user_info: {},
-    };
-
-    componentDidMount() {
+        loading: false,
+        not_found: false,
+        kc_user: null,
+        kc_info: null,
+        login_info: null,
+        vh_info: null,
     };
 
     searchUser = () => {
-        const {search, input, users} = this.state;
-        getAuthData(`${AUTH_API}/find?${search}=${input}`, (response) => {
-            users.push(response)
-            console.log(response)
-            this.setState({input: ""});
+        const {search, input} = this.state;
+        const value = input.trim();
+        if(!value) return;
+        this.setState({loading: true, not_found: false, kc_user: null, kc_info: null, login_info: null, vh_info: null});
+        let handled = false;
+        getAuthData(`${AUTH_API}/find?${search}=${encodeURIComponent(value)}`, (kc_user) => {
+            handled = true;
+            if(!kc_user?.id) {
+                this.setState({loading: false, not_found: true});
+                return;
+            }
+            this.setState({kc_user, loading: false});
+            this.loadUserInfo(kc_user.id);
+        }).then(() => {
+            // getAuthData swallows network/parse errors - make sure spinner stops
+            if(!handled) this.setState({loading: false, not_found: true});
         });
     };
 
-    cleanUsers = () => {
-        getAuthData(`${AUTH_API}/cleanup`, (response) => {
-            console.log(response);
-            alert("Done");
+    loadUserInfo = (id) => {
+        // Keycloak: groups, roles, social, credentials
+        getAuthData(`${AUTH_API}/user/${id}`, (kc_info) => {
+            this.setState({kc_info: kc_info || {}});
+        });
+        // Login DB: last login per client
+        getAuthData(`${LOGIN_API}/users/kv?user_id=${id}`, (data) => {
+            const login_info = Array.isArray(data) ? (data[0] || {}) : (data || {});
+            this.setState({login_info});
+        });
+        // kli.one: membership profile
+        getVhData(`profile/v1/profile/${id}/short`, (vh_info) => {
+            this.setState({vh_info: Array.isArray(vh_info) ? {} : (vh_info || {})});
         });
     };
 
-    selectUser = (id, user) => {
-        getAuthData(`${AUTH_API}/user/${id}`, (user_info) => {
-            this.setState({selected_user: user, user_info});
-            console.log(user_info)
-        });
-    }
+    renderKeycloak = () => {
+        const {kc_user, kc_info} = this.state;
+        const {id, username, firstName, lastName, email, emailVerified, enabled, createdTimestamp} = kc_user;
+        const {groups, roles, social, credentials} = kc_info || {};
+
+        const gxy_user = !!roles?.find(r => r.name === "gxy_user");
+        const idp = social?.length ? social.map(s => s.identityProvider).join(" | ") : x;
+        const crd = credentials?.length ? credentials.map(c => c.type).join(" | ") : x;
+        const grp = groups?.length ? groups.map(g => g.name).join(" | ") : "-";
+        const rls = roles?.length ? roles.map(r => r.name).join(", ") : "-";
+
+        const rows = [
+            ["User ID", id],
+            ["Username", username],
+            ["Email", email],
+            ["Email Verified", emailVerified ? v : x],
+            ["First Name", firstName],
+            ["Last Name", lastName],
+            ["Enabled", enabled === undefined ? "-" : (enabled ? v : x)],
+            ["Reg Time", formatTime(createdTimestamp)],
+            ["Social ID", kc_info ? idp : "..."],
+            ["Sec Group", kc_info ? grp : "..."],
+            ["Gxy User", kc_info ? (gxy_user ? v : x) : "..."],
+            ["Credentials", kc_info ? crd : "..."],
+            ["Roles", kc_info ? rls : "..."],
+        ];
+
+        return this.renderTable("Keycloak", "address card", rows, !kc_info);
+    };
+
+    renderLogin = () => {
+        const {login_info} = this.state;
+        const {logins, time} = login_info || {};
+
+        const rows = [
+            ["Last Login", formatTime(time)],
+            ...Object.keys(logins || {})
+                .sort((a, b) => (logins[b]?.time || 0) - (logins[a]?.time || 0))
+                .map(k => {
+                    const t = logins[k]?.time;
+                    return [<span><Icon name='key' /> {k}</span>, t ? <span>{v} {formatTime(t)}</span> : x];
+                }),
+        ];
+
+        return this.renderTable("Login", "chain", rows, !login_info);
+    };
+
+    renderMembership = () => {
+        const {vh_info} = this.state;
+        const info = vh_info || {};
+        const rows = [
+            ["Membership", info.active ? v : x],
+            ...Object.keys(info).filter(k => k !== "active").map(k => [k, formatValue(info[k])]),
+        ];
+
+        return this.renderTable("kli.one", "credit card outline", rows, !vh_info);
+    };
+
+    renderTable = (title, icon, rows, loading) => (
+        <Segment raised loading={loading}>
+            <Header as='h4' dividing><Icon name={icon} />{title}</Header>
+            <Table compact='very' definition celled unstackable>
+                <Table.Body>
+                    {rows.map(([label, value], i) => (
+                        <Table.Row key={i}>
+                            <Table.Cell width={5}>{label}</Table.Cell>
+                            <Table.Cell style={{wordBreak: "break-all"}}>{value === undefined || value === null || value === "" ? "-" : value}</Table.Cell>
+                        </Table.Row>
+                    ))}
+                </Table.Body>
+            </Table>
+        </Segment>
+    );
 
     render() {
-        const {users, selected_user, search, input, user_info} = this.state;
-
-        const {groups,roles,social,credentials} = user_info;
-
-        let v = (<Icon color='green' name='checkmark'/>);
-        let x = (<Icon color='red' name='close'/>);
-
-        const gxy_user = !!roles?.find(r => r.name === "gxy_user")
-        //const idp = social?.length ? social[0].identityProvider : x
-        const crd = credentials?.length ? credentials[0].type : x
-        const idp = social?.length ? social.map(s => s.identityProvider + ' | ') : x
-        const grp = groups?.length ? groups[0].name : ""
-
-        let users_content = users.map(user => {
-            const {id,firstName,lastName,emailVerified,email,createdTimestamp} = user;
-            const reg_time = new Date(createdTimestamp).toUTCString();
-            return (<Popup trigger={
-                    <Table.Row key={id} active={id === selected_user} negative={!emailVerified} onClick={() => this.selectUser(id, user)} >
-                        <Table.Cell>{<Icon name={emailVerified ? 'checkmark' : 'close'} />} - {email}</Table.Cell>
-                        <Table.Cell>{firstName}</Table.Cell>
-                        <Table.Cell>{lastName}</Table.Cell>
-                        <Table.Cell>{reg_time}</Table.Cell>
-                    </Table.Row>
-                } flowing hoverable on='click'>
-                    <Table compact='very' structured unstackable singleLine celled>
-                        <Table.Row disabled>
-                            <Table.HeaderCell width={3}>Social Id</Table.HeaderCell>
-                            <Table.HeaderCell width={2}>Sec Group</Table.HeaderCell>
-                            <Table.HeaderCell width={2}>Gxy User</Table.HeaderCell>
-                            <Table.HeaderCell width={2}>Credentials</Table.HeaderCell>
-                        </Table.Row>
-                        <Table.Row>
-                            <Table.Cell textAlign='center'>{idp}</Table.Cell>
-                            <Table.Cell textAlign='center'>{grp}</Table.Cell>
-                            <Table.Cell textAlign='center'>{gxy_user ? v : x}</Table.Cell>
-                            <Table.Cell textAlign='center'>{crd}</Table.Cell>
-                        </Table.Row>
-                    </Table>
-                </Popup>
-            )
-        });
+        const {search, input, loading, not_found, kc_user} = this.state;
 
         const options = [
             { key: 'email', text: 'MAIL', value: 'email' },
             { key: 'id', text: 'ID', value: 'id' },
-        ]
+        ];
 
         return (
             <Container fluid >
                 <Menu size='large' secondary>
                     <Menu.Item>
-                    </Menu.Item>
-                    <Menu.Menu position='left'>
                         <Input type='text' placeholder='Search..' action value={input}
-                               onChange={(e, { value }) => this.setState({input: value})}>
+                               onChange={(e, { value }) => this.setState({input: value})}
+                               onKeyDown={(e) => e.key === 'Enter' && this.searchUser()}>
                             <input />
                             <Select compact options={options} value={search}
                                     onChange={(e, { value }) => this.setState({search: value})}/>
-                            <Button type='submit' color='blue' disabled={!search}
-                                    onClick={() => this.searchUser(search)}>Search</Button>
+                            <Button type='submit' color='blue' disabled={!input.trim()} loading={loading}
+                                    onClick={this.searchUser}>Search</Button>
                         </Input>
-                    </Menu.Menu>
-                    {/*<Menu.Menu position='right'>*/}
-                    {/*    <Menu.Item>*/}
-                    {/*    </Menu.Item>*/}
-                    {/*    <Menu.Item>*/}
-                    {/*        <Button color='red' onClick={this.cleanUsers}>CleanUsers</Button>*/}
-                    {/*    </Menu.Item>*/}
-                    {/*</Menu.Menu>*/}
+                    </Menu.Item>
                 </Menu>
-                <Segment textAlign='center' className="group_list" raised >
-                    <Table selectable compact='very' basic structured className="admin_table" unstackable>
-                        <Table.Body>
-                            <Table.Row disabled>
-                                <Table.Cell width={3}>Email</Table.Cell>
-                                <Table.Cell width={2}>First Name</Table.Cell>
-                                <Table.Cell width={2}>Last Name</Table.Cell>
-                                <Table.Cell width={3}>Reg Time</Table.Cell>
-                            </Table.Row>
-                            {users_content}
-                        </Table.Body>
-                    </Table>
+                <Segment className="group_list" raised loading={loading}>
+                    {not_found && <Message warning>User not found</Message>}
+                    {!kc_user && !not_found && <Message info>Search user by email or ID</Message>}
+                    {kc_user &&
+                        <Grid stackable columns={3}>
+                            <Grid.Column>{this.renderKeycloak()}</Grid.Column>
+                            <Grid.Column>{this.renderLogin()}</Grid.Column>
+                            <Grid.Column>{this.renderMembership()}</Grid.Column>
+                        </Grid>
+                    }
                 </Segment>
             </Container>
         );
